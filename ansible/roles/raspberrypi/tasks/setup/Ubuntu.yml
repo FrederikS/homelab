@@ -11,4 +11,18 @@
   ansible.builtin.apt:
     name: linux-modules-extra-raspi
     state: present
-  when: ansible_distribution_version is version('24.04', '<')
+  when: ansible_facts['distribution_version'] is version('24.04', '<')
+
+- name: Configure PoE+ HAT fan thresholds
+  ansible.builtin.blockinfile:
+    path: /boot/firmware/config.txt
+    # backup: true
+    marker: "# {mark} ANSIBLE MANAGED: PoE HAT fan"
+    insertafter: EOF
+    block: |
+      dtparam=poe_fan_temp0={{ rpi_poe_fan_temp0 }},poe_fan_temp0_hyst={{ rpi_poe_fan_temp0_hyst }}
+      dtparam=poe_fan_temp1={{ rpi_poe_fan_temp1 }},poe_fan_temp1_hyst={{ rpi_poe_fan_temp1_hyst }}
+      dtparam=poe_fan_temp2={{ rpi_poe_fan_temp2 }},poe_fan_temp2_hyst={{ rpi_poe_fan_temp2_hyst }}
+      dtparam=poe_fan_temp3={{ rpi_poe_fan_temp3 }},poe_fan_temp3_hyst={{ rpi_poe_fan_temp3_hyst }}
+  when: rpi_poe_hat | bool
+  notify: reboot
