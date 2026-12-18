@@ -1,13 +1,18 @@
 # ingress-nginx
 
-Community ingress-nginx controller, deployed twice from the same Helm chart with different ingress classes:
+Community ingress-nginx controller, deployed once from the Helm chart. Only an internal
+ingress class exists:
 
-| Release          | Ingress class               | Service      | Exposure                                                |
-| ---------------- | --------------------------- | ------------ | ------------------------------------------------------- |
-| `nginx-external` | `external` (default: false) | LoadBalancer | Origin for the Cloudflare Tunnel (`*.${SECRET_DOMAIN}`) |
-| `nginx-internal` | `internal` (default: true)  | LoadBalancer | LAN only, resolved via `k8s-gateway`                    |
+| Release          | Ingress class              | Service      | Exposure                                           |
+| ---------------- | -------------------------- | ------------ | -------------------------------------------------- |
+| `nginx-internal` | `internal` (default: true) | LoadBalancer | LAN and Tailscale only, resolved via `k8s-gateway` |
 
-Both releases use the upstream chart from the `ingress-nginx` HelmRepository (`kubernetes/repositories/helm/ingress-nginx.yaml`) with version `*`, so they track the newest published chart. External additionally sets `default-ssl-certificate` to the cert-manager wildcard and enables external-dns via service annotations.
+It uses the upstream chart from the `ingress-nginx` HelmRepository
+(`kubernetes/repositories/helm/ingress-nginx.yaml`) with version `*`, sets
+`default-ssl-certificate` to the cert-manager wildcard, and has no public exposure.
+External access was retired with the Cloudflare tunnel and `nginx-external` controller.
+The only deliberate public path is the on-demand Tailscale Funnel sidecar on
+`immich-drop`.
 
 ## NGINX2Root (CVE-2026-123007 and friends)
 
@@ -27,7 +32,7 @@ The community `ingress-nginx` project was archived in March 2026 and will not sh
 
 The durable fix is a maintained ingress path. Options, roughly in order of effort:
 
-1. A patched build of the controller image (Chainguard `ingress-nginx-controller-1.15:1.15.16-r0` or equivalent), overriding `controller.image` on both releases.
+1. A patched build of the controller image (Chainguard `ingress-nginx-controller-1.15:1.15.16-r0` or equivalent), overriding `controller.image`.
 2. F5 NGINX Ingress Controller — note that 5.8.0 still shipped nginx 1.31.8, so only use a release that bundles 1.31.9/1.30.7 or newer.
 3. Gateway API (Envoy Gateway or similar). This requires installing the Gateway API CRDs and rewriting every app's `Ingress` resource as an `HTTPRoute`, so it is a separate project.
 
@@ -35,5 +40,5 @@ Also worth doing regardless: block the Linux kernel SCTP module on the nodes (`i
 
 ## Notes
 
-- `allow-snippet-annotations` is enabled with `annotations-risk-level: Critical` on both controllers. Snippet annotations can re-introduce the HTTP/3 and resolver CVEs, so they should be kept to a minimum.
+- `allow-snippet-annotations` is enabled with `annotations-risk-level: Critical` on the controller. Snippet annotations can re-introduce the HTTP/3 and resolver CVEs, so they should be kept to a minimum.
 - Chart versions are not pinned (`version: "*"`), so a new upstream chart is picked up on the next HelmRepository refresh; that mechanism no longer produces releases for this project.

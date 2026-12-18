@@ -93,8 +93,7 @@ spec:
           nginx.ingress.kubernetes.io/auth-snippet: |
             proxy_set_header X-Forwarded-Host $host;
             proxy_set_header X-Forwarded-Proto $scheme;
-          external-dns.kubernetes.io/target: external.${SECRET_DOMAIN}
-        className: external
+        className: internal
         hosts:
           - host: &host "{{ .Release.Name }}.${SECRET_DOMAIN}"
             paths:
@@ -107,9 +106,7 @@ spec:
           - hosts:
               - *host
       subsonic:
-        annotations:
-          external-dns.kubernetes.io/exclude: "true"
-        className: external
+        className: internal
         hosts:
           - host: *host
             paths:

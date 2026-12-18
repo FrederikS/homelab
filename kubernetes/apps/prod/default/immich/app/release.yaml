@@ -182,9 +182,8 @@ spec:
     ingress:
       server:
         enabled: true
-        className: external
+        className: internal
         annotations:
-          external-dns.kubernetes.io/target: external.${SECRET_DOMAIN}
           nginx.ingress.kubernetes.io/proxy-body-size: "0"
         hosts:
           - host: "immich.${SECRET_DOMAIN}"

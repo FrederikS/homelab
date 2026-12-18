@@ -1,5 +1,9 @@
 # Homelab Kubernetes Cluster Overview
 
+> This document covers **outbound** per-pod VPN routing via Gluetun. Inbound remote
+> access to cluster services is Tailscale-only (the internal ingress controller plus
+> Tailscale subnet router / split DNS); see `docs/ARCHITECTURE.md` -> Service Exposure.
+
 ## Cluster Setup
 
 - **Distribution:** k3s (single-stack IPv4, default configuration)

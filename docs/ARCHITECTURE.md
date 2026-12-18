@@ -4,6 +4,21 @@
 
 This document describes the current homelab architecture as configured through Ansible.
 
+## Service Exposure
+
+All cluster services are served only by the internal ingress-nginx controller
+(`ingressClassName: internal`, LoadBalancer `192.168.0.203`) through `k8s-gateway`
+DNS (`192.168.0.204`). There is no inbound public ingress: the Cloudflare Tunnel,
+`external-dns`, and the external ingress-nginx controller have been retired.
+Cloudflare remains the authoritative DNS provider for `${SECRET_DOMAIN}` and is used
+by cert-manager for DNS-01 challenges.
+
+Remote access is through Tailscale (subnet router for `192.168.0.0/24`, with
+`${SECRET_DOMAIN}` resolved via internal DNS / split DNS). The single deliberate
+public path is the opt-in Tailscale Funnel sidecar on `immich-drop`, which is scaled
+to 0 by default and only exposes a `*.ts.net` URL while its pod is running. See
+`kubernetes/apps/prod/default/immich/drop/README.md`.
+
 ## Architecture Diagram
 
 ```mermaid
