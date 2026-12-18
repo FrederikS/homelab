@@ -79,9 +79,7 @@ spec:
 
     ingress:
       app:
-        className: external
-        annotations:
-          external-dns.kubernetes.io/target: external.${SECRET_DOMAIN}
+        className: internal
         hosts:
           - host: &host "tinyauth.${SECRET_DOMAIN}"
             paths:

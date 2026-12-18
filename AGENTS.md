@@ -140,72 +140,56 @@ Understanding the networking stack is critical for configuring ingress correctly
 #### k8s-gateway
 
 - Provides internal DNS resolution for cluster services
-- Resolves `*.domain.com` queries from internal network
-- Requires split DNS configuration on home DNS server (e.g., AdGuard Home)
+- Resolves `*.${SECRET_DOMAIN}` queries from the LAN
+- Requires split DNS configuration on home DNS server (e.g., AdGuard Home) and on
+  Tailscale clients (or a Tailscale split-DNS rule) to reach `192.168.0.204:53`
 
 #### Ingress NGINX (Internal)
 
-- Ingress class: `internal`
-- For services that should only be accessible within the home network
-- Examples: Hubble UI, internal dashboards, home automation
-- Does NOT route through Cloudflare
+- Ingress class: `internal` (the only ingress class)
+- Serves all applications via the `nginx-internal` LoadBalancer (`192.168.0.203`)
+- Reachable from the LAN and from Tailscale, never directly from the internet
 
-#### Ingress NGINX (External)
+#### Tailscale
 
-- Ingress class: `external`
-- For services that need to be accessible from the internet
-- Routes through Cloudflare Tunnel for security
-- Requires external-dns annotation for DNS record creation
-
-#### Cloudflare Tunnel
-
-- Secure tunnel from Cloudflare edge to the cluster
-- No exposed ports on home network
-- Provides WAF and DDoS protection
-
-#### external-dns
-
-- Automatically manages DNS records in Cloudflare
-- Reads ingress annotations to create/update DNS entries
-- Watches for `external` ingress class resources
+- Tailscale provides remote access to the LAN and cluster subnet (`192.168.0.0/24`)
+- Tailscale Funnel is used only as an opt-in, pod-lifecycle-bound public endpoint:
+  `immich-drop` carries a Tailscale sidecar and runs at `replicas: 0` by default, so
+  there is no public endpoint unless it is deliberately scaled up
 
 #### cert-manager
 
-- Provides TLS certificates via Let's Encrypt
-- Supports both staging and production environments
-- Uses Cloudflare DNS challenge for wildcard certificates
+- Provides TLS certificates via Let's Encrypt (staging and production issuers)
+- Uses Cloudflare DNS-01 for wildcard certificates; Cloudflare remains the
+  authoritative DNS provider for `${SECRET_DOMAIN}`
+- Cloudflare Tunnel, `external-dns`, and `nginx-external` were retired and are no
+  longer deployed
 
 ### Choosing the Right Ingress Pattern
 
-For internal-only services:
+All applications use the `internal` ingress class:
 
 ```yaml
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: my-internal-app
-spec:
-  parentRefs:
-    - name: internal
-      namespace: network
-      sectionName: https
+ingress:
+  app:
+    className: internal
+    hosts:
+      - host: "app.${SECRET_DOMAIN}"
+        paths:
+          - path: /
+            pathType: Prefix
+            service:
+              identifier: app
+              port: http
+    tls:
+      - hosts:
+          - "app.${SECRET_DOMAIN}"
 ```
 
-For publicly accessible services:
-
-```yaml
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  name: my-public-app
-  annotations:
-    external-dns.alpha.kubernetes.io/target: external.<domain>
-spec:
-  parentRefs:
-    - name: external
-      namespace: network
-      sectionName: https
-```
+Do not add external ingresses or `external-dns` annotations. If public access is
+genuinely required for a specific app, use an explicitly documented on-demand
+Tailscale Funnel sidecar like `immich-drop` instead of restoring inbound public
+ingress, and keep the app scaled to 0 by default.
 
 ## Application Development Workflow
 
@@ -576,7 +560,7 @@ Refs #201
 
 1. **Split DNS is required** for k8s-gateway to work
 
-- Home DNS server must forward `*.domain.com` to k8s-gateway IP
+- Home DNS server must forward `*.${SECRET_DOMAIN}` to k8s-gateway IP
 - Without this, internal services won't resolve
 
 2. **Certificate staging vs production**
@@ -585,9 +569,16 @@ Refs #201
 - Switch to production once stable to avoid rate limits
 - Staging certs will show browser warnings
 
-3. **Cloudflare tunnel** must be configured for external ingress to work
+3. **No inbound public ingress**
 
-- Check `kubernetes/apps/<cluster>/networking/cloudflare-tunnel/` for configuration
+- Do not deploy `external` ingress resources, `external-dns`, `cloudflare-tunnel`, or
+  `nginx-external`; they were retired so the cluster is LAN/Tailscale-only
+- Cloudflare is still used for authoritative DNS and cert-manager DNS-01
+- The only deliberate public path is the on-demand Tailscale Funnel sidecar on
+  `immich-drop` (see `kubernetes/apps/prod/default/immich/drop/README.md`); scale it
+  back to 0 after sharing
+- Tailscale clients must resolve `${SECRET_DOMAIN}` via internal DNS (`k8s-gateway`)
+  or use a split-DNS rule to reach services by hostname
 
 ### Flux & GitOps
 

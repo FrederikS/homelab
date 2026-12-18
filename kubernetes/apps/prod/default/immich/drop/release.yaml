@@ -23,6 +23,7 @@ spec:
               tag: 1.8.2
             env:
               CHUNKED_UPLOADS_ENABLED: "true"
+              FORWARDED_ALLOW_IPS: "*"
               IMMICH_BASE_URL: http://immich-server:2283/api
               IMMICH_API_KEY:
                 valueFrom:
@@ -30,13 +31,47 @@ spec:
                     name: immich-drop-secret
                     key: IMMICH_API_KEY
               PUBLIC_UPLOAD_PAGE_ENABLED: "false"
-              PUBLIC_BASE_URL: "https://drop.${SECRET_DOMAIN}"
             resources:
               requests:
                 cpu: 10m
                 memory: 64Mi
               limits:
                 memory: 256Mi
+          tailscale:
+            image:
+              repository: ghcr.io/tailscale/tailscale
+              tag: v1.106.6
+            env:
+              TS_AUTHKEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: immich-drop-secret
+                    key: TS_AUTHKEY
+              TS_HOSTNAME: immich-drop
+              TS_USERSPACE: "true"
+              TS_ACCEPT_DNS: "false"
+              TS_KUBE_SECRET: ""
+              TS_STATE_DIR: /var/lib/tailscale/state
+              TS_SERVE_CONFIG: /config/serve.json
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              runAsUser: 1000
+              runAsGroup: 1000
+              capabilities: { drop: ["ALL"] }
+              seccompProfile: { type: RuntimeDefault }
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+
+    defaultPodOptions:
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
 
     service:
       main:
@@ -48,9 +83,8 @@ spec:
     ingress:
       main:
         enabled: true
-        className: external
+        className: internal
         annotations:
-          external-dns.kubernetes.io/target: external.${SECRET_DOMAIN}
           nginx.ingress.kubernetes.io/proxy-body-size: 100m
         hosts:
           - host: "drop.${SECRET_DOMAIN}"
@@ -68,10 +102,40 @@ spec:
         enabled: true
         type: persistentVolumeClaim
         existingClaim: immich-drop
-        globalMounts:
-          - path: /data
+        advancedMounts:
+          immich-drop:
+            main:
+              - path: /data
 
       tmp:
         type: emptyDir
-        globalMounts:
-          - path: /tmp
+        advancedMounts:
+          immich-drop:
+            main:
+              - path: /tmp
+            tailscale:
+              - path: /tmp
+
+      funnel-config:
+        type: configMap
+        name: immich-drop-funnel
+        defaultMode: 0444
+        advancedMounts:
+          immich-drop:
+            tailscale:
+              - path: /config
+                readOnly: true
+
+      tailscale-state:
+        type: emptyDir
+        advancedMounts:
+          immich-drop:
+            tailscale:
+              - path: /var/lib/tailscale
+
+      tailscale-run:
+        type: emptyDir
+        advancedMounts:
+          immich-drop:
+            tailscale:
+              - path: /var/run/tailscale

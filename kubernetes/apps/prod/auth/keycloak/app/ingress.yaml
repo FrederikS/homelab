@@ -4,7 +4,6 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/backend-protocol: HTTP
     route.openshift.io/termination: edge
-    external-dns.kubernetes.io/target: external.${SECRET_DOMAIN}
   labels:
     app: keycloak
     app.kubernetes.io/instance: keycloak
@@ -15,7 +14,7 @@ spec:
       name: keycloak-service
       port:
         name: http
-  ingressClassName: external
+  ingressClassName: internal
   rules:
     - host: "iam.${SECRET_DOMAIN}"
       http:
@@ -29,7 +28,3 @@ spec:
   tls:
     - hosts:
         - "iam.${SECRET_DOMAIN}"
-status:
-  loadBalancer:
-    ingress:
-      - ip: 192.168.0.201
