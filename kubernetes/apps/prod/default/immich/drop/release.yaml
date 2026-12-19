@@ -51,7 +51,6 @@ spec:
               TS_USERSPACE: "true"
               TS_ACCEPT_DNS: "false"
               TS_KUBE_SECRET: ""
-              TS_STATE_DIR: /var/lib/tailscale/state
               TS_SERVE_CONFIG: /config/serve.json
             securityContext:
               allowPrivilegeEscalation: false
@@ -125,13 +124,6 @@ spec:
             tailscale:
               - path: /config
                 readOnly: true
-
-      tailscale-state:
-        type: emptyDir
-        advancedMounts:
-          immich-drop:
-            tailscale:
-              - path: /var/lib/tailscale
 
       tailscale-run:
         type: emptyDir
