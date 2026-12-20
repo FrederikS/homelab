@@ -16,11 +16,13 @@ spec:
           nodeSelector:
             role: media
           securityContext:
-            runAsNonRoot: false
-            runAsUser: 0
-            runAsGroup: 0
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 2003
             fsGroup: 2003
             fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
         forceRename: *app
 
         containers:
@@ -109,8 +111,9 @@ spec:
                   secretKeyRef:
                     name: paperless-secret
                     key: PAPERLESS_GMAIL_OAUTH_CLIENT_SECRET
-              USERMAP_GID: 2003
-              USERMAP_UID: 1000
+              HOME: /usr/src/paperless
+              S6_READ_ONLY_ROOT: "1"
+              S6_YES_I_WANT_A_WORLD_WRITABLE_RUN_BECAUSE_KUBERNETES: "1"
             probes:
               liveness:
                 enabled: true
@@ -131,7 +134,7 @@ spec:
               allowPrivilegeEscalation: false
               capabilities:
                 drop: ["ALL"]
-                add: ["CHOWN", "SETUID", "SETGID", "FOWNER"]
+              readOnlyRootFilesystem: true
 
       redis:
         containers:
@@ -192,3 +195,21 @@ spec:
           paperless:
             app:
               - path: /data/nas
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          paperless:
+            app:
+              - path: /tmp
+      run:
+        type: emptyDir
+        advancedMounts:
+          paperless:
+            app:
+              - path: /run
+      fontconfig:
+        type: emptyDir
+        advancedMounts:
+          paperless:
+            app:
+              - path: /var/cache/fontconfig
