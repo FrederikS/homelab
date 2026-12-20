@@ -99,6 +99,7 @@ spec:
                 sabnzbd.default.svc.cluster,
                 sabnzbd.default.svc.cluster.local,
                 {{ .Release.Name }}.${SECRET_DOMAIN}
+              SABNZBD__VERIFY_XFF_HEADER: "1"
               TZ: ${TIMEZONE}
               PYTHONPATH: /deps
               AUDIOBOOK_FOLDER: /media/audiobooks
