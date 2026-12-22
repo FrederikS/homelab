@@ -60,6 +60,30 @@ Note: `sshd -T` prints `permitrootlogin without-password` for
 effective values — this catches any drop-in in `/etc/ssh/sshd_config.d/` that
 sorts before `00-homelab-ssh-hardening.conf`.
 
+### Verify all managed nodes
+
+From `ansible/`:
+
+```bash
+# Effective SSH config on every node. Expect: passwordauthentication no,
+# permitrootlogin without-password, kbdinteractiveauthentication no,
+# x11forwarding no.
+ansible all -b -m ansible.builtin.shell \
+  -a 'sshd -T | grep -E "^(passwordauthentication|permitrootlogin|kbdinteractiveauthentication|x11forwarding) "'
+
+# Both services must be active on every node.
+ansible all -b -m ansible.builtin.command \
+  -a 'systemctl is-active ssh fail2ban'
+
+# Every node must have the sshd jail running.
+ansible all -b -m ansible.builtin.command \
+  -a 'fail2ban-client status sshd'
+
+# Ubuntu 24.04 hosts must run fail2ban 1.0.2-3ubuntu0.1 or newer.
+ansible all -b -m ansible.builtin.command \
+  -a 'dpkg-query -W fail2ban'
+```
+
 Quick rollback on a test host:
 
 ```bash
@@ -82,6 +106,13 @@ all Ubuntu hosts and refreshes the APT cache when it changes:
 
 ```bash
 ansible-playbook site.yml --tags apt_sources --diff
+```
+
+Check the configured suites on all Ubuntu hosts:
+
+```bash
+ansible all -b -m ansible.builtin.shell \
+  -a 'grep -H "^Suites:" /etc/apt/sources.list.d/ubuntu.sources'
 ```
 
 After refreshing the sources, upgrade `fail2ban` on nodes that already have the
