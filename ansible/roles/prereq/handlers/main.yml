@@ -1,0 +1,7 @@
+---
+- name: Refresh APT cache after updating Ubuntu APT suites
+  become: true
+  ansible.builtin.apt:
+    update_cache: true
+  tags:
+    - apt_sources

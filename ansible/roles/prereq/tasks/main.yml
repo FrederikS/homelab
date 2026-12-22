@@ -9,6 +9,21 @@
     state: disabled
   when: ansible_os_family == "RedHat"
 
+- name: Ensure Ubuntu APT archive suites include updates and backports
+  vars:
+    ubuntu_release: "{{ ansible_facts.distribution_release }}"
+  ansible.builtin.replace:
+    path: /etc/apt/sources.list.d/ubuntu.sources
+    regexp: '^(Suites:(?=.*(?<![-\w]){{ ubuntu_release }}(?![\w-]))(?!.*\b{{ ubuntu_release }}-{{ item }}\b).*)$'
+    replace: '\1 {{ ubuntu_release }}-{{ item }}'
+  loop:
+    - updates
+    - backports
+  when: ansible_facts.distribution == "Ubuntu"
+  notify: Refresh APT cache after updating Ubuntu APT suites
+  tags:
+    - apt_sources
+
 - name: Enable IPv4 forwarding
   ansible.posix.sysctl:
     name: net.ipv4.ip_forward

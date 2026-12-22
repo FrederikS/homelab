@@ -69,6 +69,32 @@ ansible-playbook site.yml --tags ssh_hardening --limit 192.168.0.106 \
 
 `fail2ban` stays installed unless removed with `apt remove fail2ban`.
 
+## Ubuntu APT sources and fail2ban startup
+
+On Ubuntu 24.04, `fail2ban` older than `1.0.2-3ubuntu0.1` fails to start under
+Python 3.12 (`No module named 'asynchat'`). That fixed package comes from
+`noble-updates`, so a node whose `/etc/apt/sources.list.d/ubuntu.sources` has
+only `Suites: noble` and `noble-security` never receives it.
+
+The `prereq` role (`ansible/roles/prereq/tasks/main.yml`) has a task tagged
+`apt_sources` that ensures `noble-updates` and `noble-backports` are present on
+all Ubuntu hosts and refreshes the APT cache when it changes:
+
+```bash
+ansible-playbook site.yml --tags apt_sources --diff
+```
+
+After refreshing the sources, upgrade `fail2ban` on nodes that already have the
+old package installed and restart it:
+
+```bash
+ansible 192.168.0.101,192.168.0.103 -b -m ansible.builtin.apt \
+  -a 'name=fail2ban state=latest'
+
+ansible 192.168.0.101,192.168.0.103 -b -m ansible.builtin.service \
+  -a 'name=fail2ban state=restarted enabled=true'
+```
+
 ## Proxmox VE nodes (manual)
 
 Proxmox is not in `ansible/inventory/homelab/hosts.ini` yet (`[proxmox]` is
