@@ -1,0 +1,10 @@
+---
+- name: Harden Proxmox VE hosts
+  hosts: proxmox
+  gather_facts: true
+  become: true
+  environment: "{{ proxy_env | default({}) }}"
+  roles:
+    - role: geerlingguy.security
+      tags:
+        - ssh_hardening

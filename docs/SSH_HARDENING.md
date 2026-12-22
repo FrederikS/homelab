@@ -2,12 +2,18 @@
 
 Goal: disable SSH password authentication so nodes only accept key-based logins.
 
-Managed Ubuntu nodes get this via the `geerlingguy.security` Ansible role plus a
-managed `/etc/ssh/sshd_config.d/00-homelab-ssh-hardening.conf` drop-in
-(`ansible/site.yml`, tagged `ssh_hardening`). Proxmox VE nodes are not in the
-Ansible inventory yet, so this document provides the equivalent manual steps.
+K3s cluster nodes get this via `ansible/site.yml`: the `geerlingguy.security`
+Ansible role plus a managed
+`/etc/ssh/sshd_config.d/00-homelab-ssh-hardening.conf` drop-in (tagged
+`ssh_hardening`) to override Ubuntu's cloud-init drop-in where present.
 
-## Ansible-managed nodes (test one host first)
+Proxmox VE nodes (`pve01`, `pve02`) use the separate `ansible/proxmox.yml`
+playbook: the same `geerlingguy.security` role edits their
+`/etc/ssh/sshd_config` directly, without creating a drop-in. Keeping the
+Proxmox playbook separate leaves `site.yml` focused on the K3s cluster and
+provides a place for Proxmox-specific roles later.
+
+## K3s cluster nodes (test one host first)
 
 ```bash
 cd ansible
@@ -60,7 +66,7 @@ Note: `sshd -T` prints `permitrootlogin without-password` for
 effective values — this catches any drop-in in `/etc/ssh/sshd_config.d/` that
 sorts before `00-homelab-ssh-hardening.conf`.
 
-### Verify all managed nodes
+### Verify all K3s nodes
 
 From `ansible/`:
 
@@ -92,6 +98,71 @@ ansible-playbook site.yml --tags ssh_hardening --limit 192.168.0.106 \
 ```
 
 `fail2ban` stays installed unless removed with `apt remove fail2ban`.
+
+## Proxmox VE nodes
+
+`pve01` (`192.168.0.50`) and `pve02` (`192.168.0.51`) live in the separate
+`ansible/inventory/proxmox/hosts.ini` inventory, not the homelab/K3s inventory.
+`ansible/inventory/proxmox/group_vars/proxmox.yml` sets `ansible_user: root`
+and the SSH hardening variables; root key-based SSH must already work on each
+host. `ansible/proxmox.yml` installs and configures `fail2ban` with the `sshd`
+jail as well.
+
+Test one Proxmox host first with an existing SSH session and the Proxmox web UI
+(`https://<pve-ip>:8006`) open as fallbacks:
+
+```bash
+cd ansible
+
+ansible-galaxy role install -r roles/requirements.yml
+
+# pve01 first
+ansible-playbook -i inventory/proxmox/hosts.ini proxmox.yml \
+  --tags ssh_hardening --limit 192.168.0.50 --diff
+
+# After verifying pve01, apply to pve02
+ansible-playbook -i inventory/proxmox/hosts.ini proxmox.yml \
+  --tags ssh_hardening --limit 192.168.0.51 --diff
+```
+
+Verify pve01 from your workstation before applying to pve02 (keep an existing
+session open):
+
+```bash
+ssh root@192.168.0.50 'sshd -T | grep -E "^(passwordauthentication|permitrootlogin|kbdinteractiveauthentication|x11forwarding) "; systemctl is-active ssh fail2ban; fail2ban-client status sshd'
+
+# Must fail with "Permission denied (publickey)".
+ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password root@192.168.0.50
+```
+
+Check both Proxmox hosts via Ansible:
+
+```bash
+ansible proxmox -i inventory/proxmox/hosts.ini -b -m ansible.builtin.shell \
+  -a 'sshd -T | grep -E "^(passwordauthentication|permitrootlogin|kbdinteractiveauthentication|x11forwarding) "; systemctl is-active ssh fail2ban; fail2ban-client status sshd; dpkg-query -W fail2ban'
+```
+
+Roll back on a test host:
+
+```bash
+ansible-playbook -i inventory/proxmox/hosts.ini proxmox.yml \
+  --tags ssh_hardening --limit 192.168.0.50 \
+  -e '{"security_ssh_password_authentication":"yes","security_ssh_challenge_response_auth":"yes","security_ssh_permit_root_login":"yes"}'
+```
+
+Proxmox VE is Debian-based and has no Ubuntu cloud-init drop-in, so
+`ansible/proxmox.yml` relies on the `geerlingguy.security` role's direct edits
+to `/etc/ssh/sshd_config` and does not create
+`/etc/ssh/sshd_config.d/00-homelab-ssh-hardening.conf`. The Proxmox web UI uses
+PAM on port 8006 and is not affected by `sshd_config` changes.
+
+Caveat: both `pve-firewall` and `proxmox-firewall` services are active, but the
+PVE firewall is currently disabled (`Status: disabled/running`, with an empty
+nftables ruleset). Debian 13's `fail2ban` package defaults to its `nftables`
+action. If the PVE firewall is enabled later, re-check SSH, LAN, and web UI
+connectivity and verify `fail2ban-client status sshd`. If recovery is needed,
+use the PVE web shell to restore the main `/etc/ssh/sshd_config` values before
+restarting `ssh`, or use the manual fallback below.
 
 ## Ubuntu APT sources and fail2ban startup
 
@@ -126,15 +197,13 @@ ansible 192.168.0.101,192.168.0.103 -b -m ansible.builtin.service \
   -a 'name=fail2ban state=restarted enabled=true'
 ```
 
-## Proxmox VE nodes (manual)
+## Proxmox VE nodes (manual fallback)
 
-Proxmox is not in `ansible/inventory/homelab/hosts.ini` yet (`[proxmox]` is
-commented out), and `geerlingguy.security` assumes key-based access as the
-connecting user. PVE defaults allow root password login, so handle these nodes
-manually for now.
-
-Repeat the steps for each Proxmox node — SSH configuration is not replicated
-across the cluster.
+Use these steps when hardening a Proxmox VE host manually — for example to
+bootstrap root key access before Ansible can connect, if the playbook is
+unavailable, or for emergency recovery. The automated path is
+`ansible/proxmox.yml` above. Repeat the steps for each Proxmox node — SSH
+configuration is not replicated across the cluster.
 
 ### 1. Ensure root has a working SSH key
 
