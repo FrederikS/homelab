@@ -1,0 +1,195 @@
+# SSH Hardening
+
+Goal: disable SSH password authentication so nodes only accept key-based logins.
+
+Managed Ubuntu nodes get this via the `geerlingguy.security` Ansible role plus a
+managed `/etc/ssh/sshd_config.d/00-homelab-ssh-hardening.conf` drop-in
+(`ansible/site.yml`, tagged `ssh_hardening`). Proxmox VE nodes are not in the
+Ansible inventory yet, so this document provides the equivalent manual steps.
+
+## Ansible-managed nodes (test one host first)
+
+```bash
+cd ansible
+
+ansible-galaxy role install -r roles/requirements.yml
+
+# Only runs the Harden SSH role, only on the chosen host.
+ansible-playbook site.yml --tags ssh_hardening --limit 192.168.0.106 --diff
+```
+
+Do not use `--check` for this role: check mode simulates the `fail2ban` package
+installation without actually installing it, so the following "Ensure fail2ban
+is running" task fails with `Could not find the requested service fail2ban`.
+Run the play normally instead (it reports changes with `--diff`).
+
+What the play does on the host:
+
+- Installs and starts `fail2ban`, configured with the `sshd` jail using the
+  `systemd` backend.
+- Edits `/etc/ssh/sshd_config`: `PasswordAuthentication no`,
+  `ChallengeResponseAuthentication no`, `PermitRootLogin prohibit-password`,
+  `X11Forwarding no`, `UseDNS no`, `PermitEmptyPasswords no`,
+  `GSSAPIAuthentication no`.
+- Writes `/etc/ssh/sshd_config.d/00-homelab-ssh-hardening.conf` with
+  `PasswordAuthentication no`, `KbdInteractiveAuthentication no`,
+  `PermitRootLogin prohibit-password`, and `X11Forwarding no`. Because drop-ins
+  are included before the main config and SSHD uses the first value found, this
+  takes precedence over Ubuntu's cloud-init drop-in
+  (`/etc/ssh/sshd_config.d/50-cloud-init.conf`), which can set
+  `PasswordAuthentication yes`.
+- Restarts `ssh` via handler.
+
+Keep an existing SSH session open while testing. Verify before closing it:
+
+```bash
+# Effective config. Expect: passwordauthentication no,
+# permitrootlogin without-password, kbdinteractiveauthentication no,
+# x11forwarding no.
+ssh ansible@192.168.0.106 'sudo sshd -T | grep -E "^(passwordauthentication|permitrootlogin|kbdinteractiveauthentication|x11forwarding) "'
+
+# Password login must fail: "Permission denied (publickey)".
+ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password ansible@192.168.0.106
+
+# fail2ban active for sshd.
+ssh ansible@192.168.0.106 'systemctl status fail2ban --no-pager; sudo fail2ban-client status sshd'
+```
+
+Note: `sshd -T` prints `permitrootlogin without-password` for
+`prohibit-password` (same setting). Verify `sshd -T` reports the expected
+effective values — this catches any drop-in in `/etc/ssh/sshd_config.d/` that
+sorts before `00-homelab-ssh-hardening.conf`.
+
+Quick rollback on a test host:
+
+```bash
+ansible-playbook site.yml --tags ssh_hardening --limit 192.168.0.106 \
+  -e '{"security_ssh_password_authentication":"yes","security_ssh_challenge_response_auth":"yes","security_ssh_permit_root_login":"yes"}'
+```
+
+`fail2ban` stays installed unless removed with `apt remove fail2ban`.
+
+## Proxmox VE nodes (manual)
+
+Proxmox is not in `ansible/inventory/homelab/hosts.ini` yet (`[proxmox]` is
+commented out), and `geerlingguy.security` assumes key-based access as the
+connecting user. PVE defaults allow root password login, so handle these nodes
+manually for now.
+
+Repeat the steps for each Proxmox node — SSH configuration is not replicated
+across the cluster.
+
+### 1. Ensure root has a working SSH key
+
+From your workstation:
+
+```bash
+ssh-copy-id root@<pve-host>
+ssh -o PasswordAuthentication=no root@<pve-host> true
+```
+
+The second command must succeed before you disable password authentication.
+Keep the Proxmox web UI (`https://<pve-host>:8006`) and one existing SSH
+session open as fallback. The PVE web UI uses PAM on port 8006 and is not
+affected by `sshd_config` changes.
+
+### 2. Check whether the drop-in directory is included
+
+Proxmox VE 8/9 are based on Debian 12/13 and should include it:
+
+```bash
+grep -n 'Include.*sshd_config.d' /etc/ssh/sshd_config
+```
+
+### 3a. If an `Include` line is present
+
+Create a drop-in file:
+
+```bash
+sudo tee /etc/ssh/sshd_config.d/00-homelab-ssh-hardening.conf >/dev/null <<'EOF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+X11Forwarding no
+EOF
+```
+
+The `00-` prefix makes it the first drop-in matched. SSHD uses the first
+obtained value, so this overrides PVE's stock `PermitRootLogin yes` in the main
+config and any cloud-init drop-in. `KbdInteractiveAuthentication` is the modern
+option name, supported by OpenSSH 8.7+ (PVE 8 uses 9.x, PVE 9 uses 10.x).
+
+### 3b. If no `Include` line is present
+
+Edit `/etc/ssh/sshd_config` directly and set the options above (before any
+`Match` block), replacing PVE defaults such as `PermitRootLogin yes` and
+`#PasswordAuthentication yes`.
+
+### 4. Validate the configuration
+
+Run before restarting:
+
+```bash
+sshd -t && sshd -T | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|x11forwarding) '
+```
+
+Expected output:
+
+```text
+passwordauthentication no
+kbdinteractiveauthentication no
+permitrootlogin without-password
+x11forwarding no
+```
+
+### 5. Apply and verify
+
+```bash
+sudo systemctl restart ssh
+```
+
+From a new terminal on your workstation (keep the old session open):
+
+```bash
+ssh root@<pve-host> true
+```
+
+Key login must still work. Then confirm password authentication is rejected:
+
+```bash
+ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password root@<pve-host>
+```
+
+This must fail with `Permission denied (publickey)`.
+
+### 6. Optional: fail2ban parity with managed nodes
+
+```bash
+sudo apt-get update && sudo apt-get install -y fail2ban
+sudo tee /etc/fail2ban/jail.local >/dev/null <<'EOF'
+[sshd]
+enabled = true
+port    = 22
+filter  = sshd
+backend = systemd
+EOF
+sudo tee /etc/fail2ban/fail2ban.local >/dev/null <<'EOF'
+[Definition]
+logtarget = SYSTEMD-JOURNAL
+EOF
+sudo systemctl enable --now fail2ban
+sudo fail2ban-client status sshd
+```
+
+Caveat: fail2ban adds nftables rules alongside Proxmox's own firewall. Verify
+node and web UI connectivity after enabling it; skip fail2ban if you prefer to
+rely on the PVE firewall.
+
+### 7. Rollback
+
+```bash
+sudo rm /etc/ssh/sshd_config.d/00-homelab-ssh-hardening.conf   # or revert main config edits
+sudo sshd -t && sudo systemctl restart ssh
+```
+
+If fail2ban was installed: `sudo systemctl disable --now fail2ban && sudo apt remove fail2ban`.
