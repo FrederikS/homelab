@@ -1,0 +1,9 @@
+---
+ansible_user: root
+
+# SSH hardening (geerlingguy.security): key-only SSH; extras that install packages stay off
+security_fail2ban_enabled: true
+security_autoupdate_enabled: false
+security_ssh_password_authentication: "no"
+security_ssh_challenge_response_auth: "no"
+security_ssh_permit_root_login: "prohibit-password"

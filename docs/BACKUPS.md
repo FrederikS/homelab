@@ -383,7 +383,7 @@ Incident reference: observed 2026-10-10 with `tank/backups/apps/navidrome` — S
 - [ ] Verification/monitoring: periodic automated check comparing latest snapshot on `tank` vs `pond` for each replicated dataset, alerting on drift
 - [ ] Decide whether any of the currently-unreplicated `tank/media` datasets (`audiobooks`, `downloads`, `movies`, `music`, `share`, `shows`) should be added to the replication set, or explicitly document them as intentionally excluded
 - [ ] Offsite replication (remote Syncoid over SSH)
-- [ ] Infrastructure-as-code automation (Ansible) for this whole setup
+- [ ] Infrastructure-as-code (Ansible) for Sanoid/Syncoid configuration and systemd units on `pve02` in the separate `ansible/proxmox.yml` playbook (ZFS pool/dataset bootstrap stays manual)
 - [ ] Periodic restore testing procedure documentation
 
 ---
