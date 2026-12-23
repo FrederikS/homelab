@@ -21,3 +21,4 @@ resources:
   - "./linkding/ks.yaml"
   - "./coffee-diary/ks.yaml"
   - "./fredy/ks.yaml"
+  - "./atuin/ks.yaml"
