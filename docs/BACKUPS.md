@@ -31,7 +31,7 @@ Relevant datasets under `tank`:
 
 ```
 tank/backups
-tank/backups/apps/{grist,homarr,keycloak,lidarr,mathesar,memos,n8n,prowlarr,radarr,sabnzbd,sonarr,stash,vaultwarden}
+tank/backups/apps/{atuin,grist,homarr,keycloak,lidarr,mathesar,memos,n8n,prowlarr,radarr,sabnzbd,sonarr,stash,vaultwarden}
 tank/media
 tank/media/{audiobooks,docs,downloads,immich,movies,music,share,shows,videos}
 ```
@@ -86,7 +86,7 @@ Datasets currently present on `pond`:
 
 ```
 pond/backups
-pond/backups/apps/{grist,homarr,keycloak,lidarr,mathesar,memos,n8n,prowlarr,radarr,sabnzbd,sonarr,stash,vaultwarden}
+pond/backups/apps/{atuin,grist,homarr,keycloak,lidarr,mathesar,memos,n8n,prowlarr,radarr,sabnzbd,sonarr,stash,vaultwarden}
 pond/media/docs
 pond/media/immich
 pond/media/videos
