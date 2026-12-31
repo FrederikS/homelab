@@ -1,0 +1,183 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app gramps
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: gramps
+  interval: 15m
+  install:
+    remediation:
+      retries: -1
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      strategy: rollback
+      retries: 3
+  values:
+    defaultPodOptions:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+
+    controllers:
+      gramps:
+        containers:
+          app:
+            image: &image
+              repository: ghcr.io/gramps-project/grampsweb
+              tag: 26.12.2
+            env: &env
+              TZ: ${TIMEZONE}
+              GRAMPSWEB_TREE: "Steffen"
+              GRAMPSWEB_BASE_URL: "https://gramps.${SECRET_DOMAIN}"
+              GRAMPSWEB_USER_DB_URI: sqlite:////app/users/users.sqlite
+              GRAMPSWEB_CELERY_CONFIG__broker_url: redis://gramps-redis.default.svc.cluster.local:6379/0
+              GRAMPSWEB_CELERY_CONFIG__result_backend: redis://gramps-redis.default.svc.cluster.local:6379/0
+              GRAMPSWEB_RATELIMIT_STORAGE_URI: redis://gramps-redis.default.svc.cluster.local:6379/1
+              GRAMPSWEB_PROXY_FIX_X_FOR: "1"
+              GRAMPSWEB_DISABLE_TELEMETRY: "true"
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /ready
+                    port: &port 5000
+                  initialDelaySeconds: 30
+                  periodSeconds: 10
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness: *probes
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+              seccompProfile:
+                type: RuntimeDefault
+            resources:
+              requests:
+                cpu: 10m
+                memory: 256Mi
+              limits:
+                memory: 2Gi
+          worker:
+            image: *image
+            command:
+              - celery
+              - -A
+              - gramps_webapi.celery
+              - worker
+              - --loglevel=INFO
+              - --concurrency=2
+            env: *env
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: { drop: ["ALL"] }
+              seccompProfile:
+                type: RuntimeDefault
+            resources:
+              requests:
+                cpu: 10m
+                memory: 256Mi
+              limits:
+                memory: 1500Mi
+
+      redis:
+        pod:
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          redis:
+            image:
+              repository: ghcr.io/valkey-io/valkey
+              tag: 9.2.2
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+              runAsNonRoot: true
+              seccompProfile:
+                type: RuntimeDefault
+            resources:
+              requests:
+                cpu: 5m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+
+    service:
+      app:
+        controller: gramps
+        ports:
+          http:
+            port: *port
+      redis:
+        controller: redis
+        ports:
+          redis:
+            port: 6379
+
+    ingress:
+      app:
+        className: internal
+        annotations:
+          nginx.ingress.kubernetes.io/proxy-body-size: 10m
+        hosts:
+          - host: &host "gramps.${SECRET_DOMAIN}"
+            paths:
+              - path: /
+                pathType: Prefix
+                service:
+                  identifier: app
+                  port: http
+        tls:
+          - hosts:
+              - *host
+
+    persistence:
+      data:
+        existingClaim: *app
+        advancedMounts:
+          gramps:
+            app: &mounts
+              - path: /app/users
+                subPath: app/users
+              - path: /app/indexdir
+                subPath: app/indexdir
+              - path: /app/thumbnail_cache
+                subPath: app/thumbnail_cache
+              - path: /app/cache
+                subPath: app/cache
+              - path: /app/secret
+                subPath: app/secret
+              - path: /root/.gramps/grampsdb
+                subPath: root/.gramps/grampsdb
+              - path: /app/media
+                subPath: app/media
+            worker: *mounts
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          gramps:
+            app:
+              - path: /tmp
+            worker:
+              - path: /tmp
+      redis-data:
+        type: emptyDir
+        advancedMounts:
+          redis:
+            redis:
+              - path: /data
