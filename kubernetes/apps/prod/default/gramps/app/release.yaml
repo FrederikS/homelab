@@ -52,6 +52,10 @@ spec:
                     name: gramps-secret
                     key: GRAMPSWEB_OIDC_CLIENT_SECRET
               GRAMPSWEB_OIDC_NAME: Keycloak
+              GRAMPSWEB_OIDC_GROUP_OWNER: owner
+              GRAMPSWEB_OIDC_GROUP_EDITOR: editor
+              GRAMPSWEB_OIDC_GROUP_MEMBER: member
+              GRAMPSWEB_OIDC_GROUP_GUEST: guest
               GRAMPSWEB_TREE: "Steffen"
               GRAMPSWEB_BASE_URL: "https://gramps.${SECRET_DOMAIN}"
               GRAMPSWEB_USER_DB_URI: sqlite:////app/users/users.sqlite
