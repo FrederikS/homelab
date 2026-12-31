@@ -39,6 +39,19 @@ spec:
                   secretKeyRef:
                     name: gramps-secret
                     key: GRAMPSWEB_SECRET_KEY
+              GRAMPSWEB_OIDC_ENABLED: "true"
+              GRAMPSWEB_OIDC_ISSUER: "https://iam.${SECRET_DOMAIN}/realms/${SECRET_DOMAIN}"
+              GRAMPSWEB_OIDC_CLIENT_ID:
+                valueFrom:
+                  secretKeyRef:
+                    name: gramps-secret
+                    key: GRAMPSWEB_OIDC_CLIENT_ID
+              GRAMPSWEB_OIDC_CLIENT_SECRET:
+                valueFrom:
+                  secretKeyRef:
+                    name: gramps-secret
+                    key: GRAMPSWEB_OIDC_CLIENT_SECRET
+              GRAMPSWEB_OIDC_NAME: Keycloak
               GRAMPSWEB_TREE: "Steffen"
               GRAMPSWEB_BASE_URL: "https://gramps.${SECRET_DOMAIN}"
               GRAMPSWEB_USER_DB_URI: sqlite:////app/users/users.sqlite

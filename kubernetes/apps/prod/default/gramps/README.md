@@ -16,6 +16,8 @@ Self-hosted genealogy research app. Gramps Web is the web frontend and REST API 
 - Internal access only via `gramps.${SECRET_DOMAIN}`.
 - `GRAMPSWEB_TREE` is set to `Steffen` as the initial family tree name; Gramps Web creates it on first start if it does not exist.
 - `GRAMPSWEB_BASE_URL` is set for correct links in e-mails/password resets.
+- OIDC is configured against Keycloak (`https://iam.${SECRET_DOMAIN}/realms/${SECRET_DOMAIN}`). Add `GRAMPSWEB_OIDC_CLIENT_ID` and `GRAMPSWEB_OIDC_CLIENT_SECRET` to `gramps-secret` in `app/secret.sops.yaml`, and register `https://gramps.${SECRET_DOMAIN}/api/oidc/callback/custom` as a valid redirect URI in the Keycloak client.
+- Local username/password authentication remains enabled. New OIDC accounts are disabled until approved by an owner/admin unless role mapping is configured.
 - `GRAMPSWEB_PROXY_FIX_X_FOR=1` because the app runs behind a single ingress-nginx proxy.
 - Telemetry is disabled with `GRAMPSWEB_DISABLE_TELEMETRY=true`.
 - On first start, open the app and use the first-run wizard to create the owner account and import a Gramps XML file.
