@@ -34,6 +34,11 @@ spec:
               tag: 26.12.2
             env: &env
               TZ: ${TIMEZONE}
+              GRAMPSWEB_SECRET_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: gramps-secret
+                    key: GRAMPSWEB_SECRET_KEY
               GRAMPSWEB_TREE: "Steffen"
               GRAMPSWEB_BASE_URL: "https://gramps.${SECRET_DOMAIN}"
               GRAMPSWEB_USER_DB_URI: sqlite:////app/users/users.sqlite
@@ -68,7 +73,7 @@ spec:
                 memory: 2Gi
           worker:
             image: *image
-            command:
+            args:
               - celery
               - -A
               - gramps_webapi.celery
@@ -160,8 +165,6 @@ spec:
                 subPath: app/thumbnail_cache
               - path: /app/cache
                 subPath: app/cache
-              - path: /app/secret
-                subPath: app/secret
               - path: /root/.gramps/grampsdb
                 subPath: root/.gramps/grampsdb
               - path: /app/media
