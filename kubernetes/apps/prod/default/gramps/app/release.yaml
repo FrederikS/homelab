@@ -62,6 +62,7 @@ spec:
               GRAMPSWEB_CELERY_CONFIG__broker_url: redis://gramps-redis.default.svc.cluster.local:6379/0
               GRAMPSWEB_CELERY_CONFIG__result_backend: redis://gramps-redis.default.svc.cluster.local:6379/0
               GRAMPSWEB_RATELIMIT_STORAGE_URI: redis://gramps-redis.default.svc.cluster.local:6379/1
+              GRAMPSWEB_BACKUP_DIR: /mnt/backup
               GRAMPSWEB_PROXY_FIX_X_FOR: "1"
               GRAMPSWEB_DISABLE_TELEMETRY: "true"
             probes:
@@ -187,6 +188,14 @@ spec:
               - path: /app/media
                 subPath: app/media
             worker: *mounts
+      backup:
+        existingClaim: backup-nfs-${APP}
+        advancedMounts:
+          gramps:
+            app:
+              - path: /mnt/backup
+            worker:
+              - path: /mnt/backup
       tmp:
         type: emptyDir
         advancedMounts:

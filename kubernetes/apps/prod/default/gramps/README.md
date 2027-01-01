@@ -9,6 +9,7 @@ Self-hosted genealogy research app. Gramps Web is the web frontend and REST API 
   - `worker`: Celery worker for imports, exports, search indexing, and reports.
 - `redis` controller runs Valkey as the Celery broker/result backend and rate-limit store.
 - All Gramps state (user DB, Gramps tree DB, search index, caches, and media) is stored on a single 10Gi Rook-Ceph PVC named `gramps`, mounted into both containers via subPaths.
+- Manual Gramps tree backups are stored on the NFS backup share `backup-nfs-gramps` (`/tank/backups/apps/gramps`) at `/mnt/backup` via `GRAMPSWEB_BACKUP_DIR`.
 - `GRAMPSWEB_SECRET_KEY` is provided by the SOPS-encrypted `gramps-secret` (`app/secret.sops.yaml`).
 
 ## Configuration
@@ -26,6 +27,7 @@ Self-hosted genealogy research app. Gramps Web is the web frontend and REST API 
 ## Dependencies
 
 - Rook Ceph (for the persistent volume)
+- NFS backup dataset `tank/backups/apps/gramps` on `192.168.0.51`: create it with owner `nfs:nfs` and mode `775` before reconciling, per [docs/BACKUPS.md](../../../../../docs/BACKUPS.md).
 
 ## Gotchas
 
@@ -34,6 +36,12 @@ Self-hosted genealogy research app. Gramps Web is the web frontend and REST API 
 - The upstream image runs as root and persists its Gramps database under `/root/.gramps/grampsdb`, so the PVC is mounted there rather than under `/app`.
 - Valkey runs as UID/GID 999 with `fsGroup: 999`, bypassing its entrypoint's root-only `chown` step.
 - The ingress allows uploads up to 10m for media imports.
+
+## Backups
+
+Gramps Web's built-in **Administration → Backups** feature is enabled with `GRAMPSWEB_BACKUP_DIR=/mnt/backup`. Tree owners can manually create, download, and restore backups from the UI; the newest 5 backups are kept on the NAS/NFS share `backup-nfs-gramps` (`/tank/backups/apps/gramps`).
+
+Built-in backups include tree data, tree settings, and users, but **not media files**. Media on the `gramps` PVC must be backed up separately.
 
 ## References
 
